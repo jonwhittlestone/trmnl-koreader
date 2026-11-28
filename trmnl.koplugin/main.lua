@@ -370,6 +370,8 @@ function TrmnlDisplay:fetchScreenMetadata()
             ["battery-charging"] = battery_charging,
             ["rssi"] = rssi and tostring(rssi),        -- Omitted when unknown; the server reads 0 as full strength
             [mac_header_name] = mac_address,           -- MAC address with custom header name
+            ["tap-x"] = self.pending_tap and tostring(self.pending_tap.x),  -- Grindon patch
+            ["tap-y"] = self.pending_tap and tostring(self.pending_tap.y),  -- Grindon patch
             ["User-Agent"] = self.USER_AGENT,          -- Plugin identification
         },
         sink = socketutil.table_sink(sink),            -- Response body stored in 'sink' table
@@ -378,6 +380,7 @@ function TrmnlDisplay:fetchScreenMetadata()
         options = { "all", "no_sslv2", "no_sslv3" },   -- Disable insecure SSL versions
         verify = "none",                               -- Skip certificate verification (required for Kindles with outdated cert stores)
     }
+    self.pending_tap = nil  -- Grindon patch: a tap is sent once, never on timed refreshes
 
     -- Choose HTTP or HTTPS based on URL scheme
     local httpx = request_url:match("^https://") and https or http
@@ -529,7 +532,13 @@ function TrmnlDisplay:displayImage(image_path)
         return widget.onGestureClose()
     end
 
-    self.image_widget.onGestureFetch = function()
+    self.image_widget.onGestureFetch = function(_, args, ges)
+        -- Grindon patch: remember where the tap landed so the server can hit-test buttons.
+        -- InputContainer dispatches Event:new(name, gsseq.args, ges), so ges is the 3rd param.
+        ges = (ges and ges.pos) and ges or args
+        if type(ges) == "table" and ges.pos then
+            self.pending_tap = { x = ges.pos.x, y = ges.pos.y }
+        end
         self:onTrmnlFetch()
         return true
     end
