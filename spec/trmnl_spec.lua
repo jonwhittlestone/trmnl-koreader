@@ -276,6 +276,50 @@ describe("TRMNL display plugin", function()
         end)
     end)
 
+    describe("Kindle screensaver", function()
+        -- The Kindle's own (Amazon) screensaver cuts in after ~10 idle minutes
+        -- and KOReader's Keep alive is lost on restart, so starting the
+        -- dashboard switches it off itself.
+        local Device
+        local real_execute = os.execute
+        local commands
+
+        setup(function() Device = require("device") end)
+
+        before_each(function()
+            commands = {}
+            os.execute = function(cmd) table.insert(commands, cmd); return 0 end
+        end)
+
+        after_each(function()
+            os.execute = real_execute
+            Device.isKindle:revert()
+        end)
+
+        local function start()
+            local instance = setmetatable({
+                settings = {},
+                saveSettings = function() end,
+                showProgress = function() end,
+                fetchAndDisplay = function() end,
+                unscheduleRefreshTask = function() end,
+            }, { __index = TrmnlDisplay })
+            instance:startAutoRefresh()
+        end
+
+        it("is switched off when the dashboard starts on a Kindle", function()
+            stub(Device, "isKindle", true)
+            start()
+            assert.same({ "lipc-set-prop com.lab126.powerd preventScreenSaver 1" }, commands)
+        end)
+
+        it("is left alone on other devices", function()
+            stub(Device, "isKindle", false)
+            start()
+            assert.same({}, commands)
+        end)
+    end)
+
     describe("dashboard gestures", function()
         local Device, Geom, RenderImage, UIManager
 
