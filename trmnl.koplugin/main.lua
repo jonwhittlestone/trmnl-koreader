@@ -882,6 +882,7 @@ function TrmnlDisplay:startAutoRefresh()
 
     self.auto_refresh_enabled = true
     self:saveSettings()                 -- Persist across KOReader restarts
+    self:preventKindleScreensaver()
 
     self:showProgress("Starting auto-refresh...", "Fetching first screen")
 
@@ -889,6 +890,18 @@ function TrmnlDisplay:startAutoRefresh()
     self:fetchAndDisplay()
 
     logger.dbg("TRMNL: Auto-refresh started, initial fetch triggered")
+end
+
+--[[--
+Switch off the Kindle's own (Amazon framework) screensaver, which otherwise
+cuts in after ~10 idle minutes. KOReader's Keep alive does the same, but it
+is lost when KOReader restarts; starting the dashboard runs on every start.
+]]
+function TrmnlDisplay:preventKindleScreensaver()
+    if Device:isKindle() then
+        os.execute("lipc-set-prop com.lab126.powerd preventScreenSaver 1")
+        logger.info("TRMNL: Kindle screensaver switched off")
+    end
 end
 
 --[[--
