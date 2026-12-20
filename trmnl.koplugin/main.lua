@@ -470,6 +470,19 @@ function TrmnlDisplay:downloadImage(image_url, filepath)
     return true
 end
 
+-- Refresh types a server may ask for with a new picture.
+TrmnlDisplay.REFRESH_TYPES = { full = true, ui = true, flashui = true, partial = true }
+
+--[[--
+The refresh type for the picture about to be shown: the server's hint for a
+new picture (once), else the menu setting, else "ui".
+]]
+function TrmnlDisplay:takeRefreshType()
+    local hint = self.next_refresh_type
+    self.next_refresh_type = nil
+    return hint or (self.settings and self.settings.refresh_type) or "ui"
+end
+
 function TrmnlDisplay:displayImage(image_path)
     -- NOTE: Keep old image visible while rendering new one
     -- Only close it if we successfully render the replacement
@@ -574,7 +587,7 @@ function TrmnlDisplay:displayImage(image_path)
     - "flashui": With screen flash for better contrast
     - "partial": Fastest but may cause ghosting
     ]]
-    local refresh_type = self.settings.refresh_type or "ui"
+    local refresh_type = self:takeRefreshType()
     logger.info("TRMNL: Applying refresh type:", refresh_type)
 
     -- UIManager:setDirty() marks widget for screen update with specified refresh mode
@@ -764,6 +777,12 @@ function TrmnlDisplay:downloadImageIfNeeded(response)
             os.remove(screens_folder .. "/" .. name)
         end
     end
+    -- A server may ask for a refresh type with a new picture (e.g. "full" to
+    -- clear e-ink ghosting). Only a new picture: repeat polls of the same one
+    -- must not flash. Set only once the download
+    -- succeeded; used once, by displayImage.
+    local hint = response.refresh_type
+    self.next_refresh_type = self.REFRESH_TYPES[hint] and hint or nil
     self.last_image_filename = filename
     return image_path
 end
