@@ -501,6 +501,42 @@ describe("TRMNL display plugin", function()
             assert.same({ "plugin-ab12-2.png" }, files_in(data_dir .. "/trmnl-screens"))
         end)
 
+        -- A server may ask for a refresh type with a picture (Grindon asks for
+        -- "full" when it blanks the screen, to clear e-ink ghosting). It applies
+        -- once, and only to a new picture, so repeat polls never flash.
+        local function fetcher(menu_refresh)
+            return setmetatable({
+                settings = { refresh_type = menu_refresh },
+                showProgress = function() end,
+                downloadImage = function(_, _, path) touch(path) return true end,
+            }, { __index = TrmnlDisplay })
+        end
+
+        it("uses the server's refresh type for a new screen, once", function()
+            local instance = fetcher("ui")
+            instance:downloadImageIfNeeded({ image_url = "https://example.invalid/off", filename = "off-1", refresh_type = "full" })
+            assert.is_equal("full", instance:takeRefreshType())
+            assert.is_equal("ui", instance:takeRefreshType())
+        end)
+
+        it("ignores the server's refresh type when the screen hasn't changed", function()
+            local instance = fetcher("ui")
+            local off = { image_url = "https://example.invalid/off", filename = "off-1", refresh_type = "full" }
+            instance:downloadImageIfNeeded(off)
+            instance:takeRefreshType()
+            instance:downloadImageIfNeeded(off)
+            assert.is_equal("ui", instance:takeRefreshType())
+        end)
+
+        it("keeps the menu's refresh type without a valid server hint", function()
+            local instance = fetcher("partial")
+            instance:downloadImageIfNeeded({ image_url = "https://example.invalid/1", filename = "a-1" })
+            assert.is_equal("partial", instance:takeRefreshType())
+            instance:downloadImageIfNeeded({ image_url = "https://example.invalid/2", filename = "a-2", refresh_type = "strobe" })
+            assert.is_equal("partial", instance:takeRefreshType())
+            assert.is_equal("ui", fetcher(nil):takeRefreshType())
+        end)
+
         it("clears screens older versions left in the data folder and nothing else", function()
             for _, name in ipairs({ "plugin-ab12cd-1761612285.png", "trmnl_screen.png", "notes.png" }) do
                 touch(data_dir .. "/" .. name)
